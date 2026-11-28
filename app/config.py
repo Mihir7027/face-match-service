@@ -17,6 +17,10 @@ def _int(name: str, default: int) -> int:
 # Higher = stricter: fewer wrong matches, more NOT_FOUND.
 MATCH_THRESHOLD = _float("FACE_MATCH_THRESHOLD", 0.40)
 
+# /identify lists every user scoring at or above the threshold, best first,
+# up to this many.
+MAX_MATCHES = _int("FACE_MAX_MATCHES", 5)
+
 # Minimum detector confidence for something to count as a face.
 DETECT_SCORE = _float("FACE_DETECT_SCORE", 0.80)
 

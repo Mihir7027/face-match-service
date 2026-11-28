@@ -38,7 +38,7 @@ listen on `127.0.0.1` and be called by the backend on the same server.
 | Call | Form fields | Purpose |
 |---|---|---|
 | `POST /enroll` | `image`, `userId`, `collection`?, `replace`? | Register or replace a user's face |
-| `POST /identify` | `image`, `collection`? | Returns `userId`, or `"NOT_FOUND"` with a `reason` |
+| `POST /identify` | `image`, `collection`? | Returns `matches` (every matching user, best first) and the best `userId`, or `"NOT_FOUND"` with a `reason` |
 | `DELETE /faces/{userId}` | query `collection`? | Forget a user |
 | `GET /health` | | Status and enrolled counts |
 

@@ -41,7 +41,12 @@ function enrollFace(userId, imageBuffer, { collection = 'default', replace = tru
   return request('POST', '/enroll', imageForm(imageBuffer, { userId, collection, replace }));
 }
 
-/** Find who is in the image. Resolves to { userId, matched, score, reason, facesDetected }. */
+/**
+ * Find who is in the image.
+ * Resolves to { userId, matched, score, reason, facesDetected, matches }.
+ * `matches` is [{ userId, score }, ...] for every user above the threshold, best first.
+ * `userId` is matches[0].userId, or "NOT_FOUND" when `matches` is empty.
+ */
 function identifyFace(imageBuffer, { collection = 'default' } = {}) {
   return request('POST', '/identify', imageForm(imageBuffer, { collection }));
 }

@@ -28,6 +28,8 @@ It answers one question: **which registered user is in this picture?**
 - You give it a user ID and a photo once (**enrol**).
 - Later you give it a captured photo (**identify**) and it returns the matching user ID,
   or the string `"NOT_FOUND"`.
+- If more than one registered user looks like the person in the photo, it returns **all of
+  them**, best match first, so a person can pick the right one in the frontend.
 
 Facts worth knowing before you integrate:
 
@@ -62,7 +64,7 @@ The backend makes three kinds of calls:
 | Backend event | Call to the face service |
 |---|---|
 | User registers, or changes their photo | `POST /enroll` with the user ID and the photo |
-| Frontend sends a captured image | `POST /identify` with the image, then load the user by the returned ID |
+| Frontend sends a captured image | `POST /identify` with the image, then load the user (or users) by the returned IDs |
 | User is deleted | `DELETE /faces/{userId}` |
 
 The service keeps its own copy of the "who has a face" list, so the backend must keep it in
@@ -323,7 +325,7 @@ happens with a bug in the calling code.
 
 ### 4.2 `POST /identify`
 
-Finds which enrolled user is in the image.
+Finds which enrolled user, or users, match the face in the image.
 
 | Form field | Required | Default | Description |
 |---|---|---|---|
@@ -334,27 +336,63 @@ Finds which enrolled user is in the image.
 curl -X POST http://127.0.0.1:8000/identify -F image=@capture.jpg
 ```
 
-For any readable image the status is `200`. **Read `userId`.**
+For any readable image the status is `200`. **Read `matches`.**
 
-Match:
+One user matches (the usual case):
 
 ```json
-{ "userId": "user_101", "matched": true, "score": 0.7438, "reason": null, "facesDetected": 1 }
+{
+  "userId": "user_101", "matched": true, "score": 0.7438, "reason": null, "facesDetected": 1,
+  "matches": [
+    { "userId": "user_101", "score": 0.7438 }
+  ]
+}
+```
+
+Several users match:
+
+```json
+{
+  "userId": "user_102", "matched": true, "score": 0.8125, "reason": null, "facesDetected": 1,
+  "matches": [
+    { "userId": "user_102", "score": 0.8125 },
+    { "userId": "user_101", "score": 0.7438 }
+  ]
+}
 ```
 
 No match:
 
 ```json
-{ "userId": "NOT_FOUND", "matched": false, "score": 0.2587, "reason": "BELOW_THRESHOLD", "facesDetected": 1 }
+{
+  "userId": "NOT_FOUND", "matched": false, "score": 0.2587, "reason": "BELOW_THRESHOLD", "facesDetected": 1,
+  "matches": []
+}
 ```
 
 | Field | Description |
 |---|---|
-| `userId` | The matched user's ID, or `"NOT_FOUND"` |
-| `matched` | `true` only when `userId` is a real ID |
-| `score` | Similarity to the closest enrolled face, 0 to 1. `null` when no comparison was made. |
+| `matches` | Every enrolled user whose score reaches the threshold, as `{ userId, score }`, **best first**. Empty when nobody matches. At most 5 entries (setting `FACE_MAX_MATCHES`). |
+| `userId` | The best match, the same as `matches[0].userId`, or `"NOT_FOUND"` when `matches` is empty |
+| `matched` | `true` when `matches` has at least one entry |
+| `score` | The best match's score, 0 to 1. On `BELOW_THRESHOLD` it is the closest score that was found. `null` when no comparison was made. |
 | `reason` | `null` on a match, otherwise why there was no match (table below) |
 | `facesDetected` | How many faces were seen in the image |
+
+How to read `matches`:
+
+| `matches.length` | Meaning | What to do |
+|---|---|---|
+| `0` | Nobody matches | Use `reason` to choose the message |
+| `1` | One clear match | Use that user |
+| `2` or more | Several enrolled users look like this person | Show them all to the operator and let them pick |
+
+Details:
+
+- A user who has several enrolled photos appears **once**, with the score of their best photo.
+- Users with exactly the same score are listed in the order they were enrolled.
+- Several matches usually means one of two things: two people who look alike, or the same
+  person registered twice under different IDs.
 
 | `reason` | Meaning | Suggested message to the user |
 |---|---|---|
@@ -454,7 +492,12 @@ function enrollFace(userId, imageBuffer, { collection = 'default', replace = tru
   return request('POST', '/enroll', imageForm(imageBuffer, { userId, collection, replace }));
 }
 
-/** Find who is in the image. Resolves to { userId, matched, score, reason, facesDetected }. */
+/**
+ * Find who is in the image.
+ * Resolves to { userId, matched, score, reason, facesDetected, matches }.
+ * `matches` is [{ userId, score }, ...] for every user above the threshold, best first.
+ * `userId` is matches[0].userId, or "NOT_FOUND" when `matches` is empty.
+ */
 function identifyFace(imageBuffer, { collection = 'default' } = {}) {
   return request('POST', '/identify', imageForm(imageBuffer, { collection }));
 }
@@ -477,7 +520,7 @@ What each function gives you:
 | Function | Resolves to | Throws `FaceServiceError` when |
 |---|---|---|
 | `enrollFace(userId, buffer)` | `{ userId, collection, faces }` | The photo is unusable (`NO_FACE`, `MULTIPLE_FACES`, `FACE_TOO_SMALL`, `INVALID_IMAGE`) or the service is down |
-| `identifyFace(buffer)` | `{ userId, matched, score, reason, facesDetected }` | The image is unreadable or the service is down. A non-match does **not** throw. |
+| `identifyFace(buffer)` | `{ userId, matched, score, reason, facesDetected, matches }` | The image is unreadable or the service is down. A non-match does **not** throw. |
 | `forgetFace(userId)` | `{ userId, collection, removed }` | The service is down |
 
 `imageBuffer` is a Node `Buffer` with the image bytes. How to get one:
@@ -512,7 +555,10 @@ const app = express();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 8 * 1024 * 1024 } });
 
 // Stand-in for the real user table.
-const users = new Map([['user_101', { id: 'user_101', name: 'Test User' }]]);
+const users = new Map([
+  ['user_101', { id: 'user_101', name: 'Test User' }],
+  ['user_102', { id: 'user_102', name: 'Second User' }],
+]);
 
 // 1. Registration / photo change: save the photo as you do today, then enrol it.
 app.post('/api/users/:id/photo', upload.single('image'), async (req, res, next) => {
@@ -525,20 +571,28 @@ app.post('/api/users/:id/photo', upload.single('image'), async (req, res, next) 
 });
 
 // 2. Capture from the frontend: who is this?
+// Responds with every user who matches, best first. Usually that is one user.
+// When there are several, the frontend shows them and a person picks.
 app.post('/api/face/identify', upload.single('image'), async (req, res, next) => {
   try {
     if (!req.file) return res.status(400).json({ error: 'IMAGE_REQUIRED' });
     const result = await identifyFace(req.file.buffer);
-    if (result.userId === 'NOT_FOUND') {
-      return res.json({ userId: 'NOT_FOUND', reason: result.reason });
+
+    const matches = [];
+    for (const match of result.matches) {
+      const user = users.get(match.userId); // replace with your DB lookup
+      if (user) {
+        matches.push({ userId: user.id, score: match.score, user });
+      } else {
+        // Enrolled in the face service but deleted from the user table.
+        await forgetFace(match.userId);
+      }
     }
-    const user = users.get(result.userId); // replace with your DB lookup
-    if (!user) {
-      // Enrolled in the face service but deleted from the user table.
-      await forgetFace(result.userId);
-      return res.json({ userId: 'NOT_FOUND', reason: 'BELOW_THRESHOLD' });
+
+    if (matches.length === 0) {
+      return res.json({ userId: 'NOT_FOUND', reason: result.reason || 'BELOW_THRESHOLD', matches: [] });
     }
-    res.json({ userId: user.id, user });
+    res.json({ userId: matches[0].userId, matches });
   } catch (err) { next(err); }
 });
 
@@ -572,8 +626,10 @@ Responses this example produced in testing:
 |---|---|
 | Upload a good photo | `200 {"ok":true}` |
 | Upload a photo with two people | `422 {"error":"MULTIPLE_FACES","message":"2 faces found; enrol a photo with one person"}` |
-| Identify, enrolled person | `200 {"userId":"user_101","user":{...}}` |
-| Identify, unknown person | `200 {"userId":"NOT_FOUND","reason":"BELOW_THRESHOLD"}` |
+| Identify, one user matches | `200 {"userId":"user_101","matches":[{"userId":"user_101","score":0.7438,"user":{...}}]}` |
+| Identify, two users match | `200 {"userId":"user_102","matches":[{"userId":"user_102","score":1,"user":{...}},{"userId":"user_101","score":0.7438,"user":{...}}]}` |
+| Identify, unknown person | `200 {"userId":"NOT_FOUND","reason":"BELOW_THRESHOLD","matches":[]}` |
+| Identify, two faces in the picture | `200 {"userId":"NOT_FOUND","reason":"MULTIPLE_FACES","matches":[]}` |
 | Identify with the face service stopped | `503 {"error":"SERVICE_UNAVAILABLE","message":"Face service unreachable: fetch failed"}` |
 
 ### 5.3 Decisions to make in the backend
@@ -581,6 +637,13 @@ Responses this example produced in testing:
 - **Protect the identify route.** The face service has no authentication, so the backend's
   own route (`/api/face/identify` above) is the only gate. Apply the backend's normal
   authentication and rate limiting to it, as appropriate for who is allowed to capture.
+- **Several matches.** The identify route returns every matching user with their data, and
+  the frontend lets a person choose. Send only the fields the chooser needs to tell users
+  apart (for example name and photo), because one capture can now reveal several users' data.
+  A user ID that matched in the face service but no longer exists in the user table is left
+  out of the list and removed from the face service.
+- **Duplicate registrations.** Several matches with very high scores (above about 0.9)
+  usually mean the same person is registered twice. Consider logging those cases for review.
 - **Registration when the photo is rejected.** Decide whether a `NO_FACE` or `MULTIPLE_FACES`
   error blocks registration (stricter, recommended) or the user is created without a face and
   flagged to upload a better photo.
@@ -655,7 +718,10 @@ The frontend only talks to the backend. It needs one new action:
 
 1. Capture a frame from the camera as a JPEG.
 2. `POST` it to the backend's identify route as `multipart/form-data`, field name `image`.
-3. Show the user's data, or a message chosen from `reason`.
+3. Look at `matches` in the response:
+   - none: show a message chosen from `reason`
+   - one: show that user
+   - several: show all of them and let the operator pick the correct one
 
 ```js
 async function captureAndIdentify(videoElement) {
@@ -668,9 +734,24 @@ async function captureAndIdentify(videoElement) {
   const form = new FormData();
   form.append('image', blob, 'capture.jpg');
   const res = await fetch('/api/face/identify', { method: 'POST', body: form });
-  return res.json();   // { userId, user } or { userId: "NOT_FOUND", reason }
+  return res.json();   // { userId, matches: [{ userId, score, user }, ...] }
+}                      // or { userId: "NOT_FOUND", reason, matches: [] }
+
+async function onCapture(videoElement) {
+  const result = await captureAndIdentify(videoElement);
+  if (result.matches.length === 0) {
+    showMessage(result.reason);            // NO_FACE, MULTIPLE_FACES, BELOW_THRESHOLD ...
+  } else if (result.matches.length === 1) {
+    showUser(result.matches[0].user);
+  } else {
+    showChooser(result.matches);           // best match first; the operator picks one
+  }
 }
 ```
+
+`showMessage`, `showUser` and `showChooser` are the frontend's own UI functions.
+In the chooser, show each candidate's name and registered photo; the list is already sorted
+with the most likely user first.
 
 Photo guidance, for both registration photos and captures:
 
@@ -690,6 +771,7 @@ Set in `.env`. Restart the service after changing any of them.
 | Variable | Default | Purpose |
 |---|---|---|
 | `FACE_MATCH_THRESHOLD` | `0.40` | Similarity (0–1) needed to call it a match. See section 9. |
+| `FACE_MAX_MATCHES` | `5` | The most users `/identify` lists in `matches`. Set `1` to always get only the best match. |
 | `FACE_DB_PATH` | `data/faces.db` | Where enrolled faces are stored |
 | `FACE_MIN_SIZE` | `60` | Smallest face in pixels accepted by `/enroll` |
 | `FACE_AMBIGUOUS_RATIO` | `0.5` | In `/identify`, a second face at least this fraction of the largest face's area gives `MULTIPLE_FACES` |
@@ -719,6 +801,7 @@ proven value for your users.
 | Symptom in production | Change |
 |---|---|
 | Wrong person returned | Raise the threshold (try `0.45`, then `0.50`) |
+| Many captures return several matches | Raise the threshold. A higher threshold shortens the `matches` list. |
 | Real users get `NOT_FOUND` with scores of 0.30–0.39 | First improve their enrolment photo. If it is widespread, lower the threshold slightly (not below `0.35`). |
 
 How to tune properly: log `score` for every identify call for the first weeks, review the
@@ -849,6 +932,7 @@ Backend
 - [ ] `forgetFace` called when a user is deleted
 - [ ] Identify route added, protected by the backend's own authentication
 - [ ] `NOT_FOUND` reasons mapped to user-facing messages
+- [ ] Frontend shows a chooser when `matches` has more than one user
 - [ ] Behaviour decided for "photo rejected" and "face service down"
 - [ ] `score` and `reason` logged for each identify call
 

@@ -4,7 +4,7 @@ There is no authentication: the service is meant to listen on 127.0.0.1
 and be called only by the backend running on the same server.
 
     POST   /enroll            register or replace a user's face
-    POST   /identify          find which enrolled user a captured image shows
+    POST   /identify          find which enrolled user(s) a captured image shows
     DELETE /faces/{user_id}   forget a user
     GET    /health            status and counts
 """
@@ -114,12 +114,23 @@ async def enroll(
     return {"userId": userId, "collection": collection, "faces": count}
 
 
+def no_match(reason: str, faces_detected: int, score: Optional[float] = None) -> dict:
+    return {"userId": NOT_FOUND, "matched": False, "score": score, "reason": reason,
+            "facesDetected": faces_detected, "matches": []}
+
+
 @app.post("/identify")
 async def identify(
     image: UploadFile = File(...),
     collection: str = Form("default"),
 ):
-    """Return the enrolled user shown in `image`, or userId "NOT_FOUND".
+    """Return the enrolled users shown in `image`, or userId "NOT_FOUND".
+
+    `matches` lists every user whose score reaches the threshold, best first
+    (at most FACE_MAX_MATCHES). `userId` and `score` are the first entry of
+    that list. When `matches` has more than one entry, several enrolled users
+    look like the person in the picture and the caller should let a human
+    choose.
 
     Always answers 200 for a readable image. `reason` says why there was no
     match: NO_FACE or MULTIPLE_FACES (ask the user to retake),
@@ -130,26 +141,29 @@ async def identify(
     check_name(collection, "collection")
     faces = detect(await read_image(image))
     if not faces:
-        return {"userId": NOT_FOUND, "matched": False, "score": None,
-                "reason": "NO_FACE", "facesDetected": 0}
+        return no_match("NO_FACE", 0)
     if len(faces) > 1:
         main_area = faces[0].width * faces[0].height
         if faces[1].width * faces[1].height >= config.AMBIGUOUS_FACE_RATIO * main_area:
-            return {"userId": NOT_FOUND, "matched": False, "score": None,
-                    "reason": "MULTIPLE_FACES", "facesDetected": len(faces)}
+            return no_match("MULTIPLE_FACES", len(faces))
 
-    hit = app.state.store.search(collection, faces[0].embedding)
-    if hit is None:
-        return {"userId": NOT_FOUND, "matched": False, "score": None,
-                "reason": "EMPTY_COLLECTION", "facesDetected": len(faces)}
+    found = app.state.store.search(
+        collection, faces[0].embedding, config.MATCH_THRESHOLD, max(1, config.MAX_MATCHES)
+    )
+    if found is None:
+        return no_match("EMPTY_COLLECTION", len(faces))
+    best_score, matches = found
+    if not matches:
+        return no_match("BELOW_THRESHOLD", len(faces), round(best_score, 4))
 
-    user_id, score = hit
-    score = round(score, 4)
-    if score < config.MATCH_THRESHOLD:
-        return {"userId": NOT_FOUND, "matched": False, "score": score,
-                "reason": "BELOW_THRESHOLD", "facesDetected": len(faces)}
-    return {"userId": user_id, "matched": True, "score": score,
-            "reason": None, "facesDetected": len(faces)}
+    return {
+        "userId": matches[0][0],
+        "matched": True,
+        "score": round(matches[0][1], 4),
+        "reason": None,
+        "facesDetected": len(faces),
+        "matches": [{"userId": user_id, "score": round(score, 4)} for user_id, score in matches],
+    }
 
 
 @app.delete("/faces/{user_id}")
