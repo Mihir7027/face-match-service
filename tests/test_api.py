@@ -132,3 +132,51 @@ def test_enrolments_survive_a_restart(tmp_path, monkeypatch):
         assert identify(second, "obama2.jpg").json()["userId"] == "obama"
         assert second.get("/health").json()["collections"] == {"default": {"users": 1, "faces": 1}}
 
+
+def test_every_user_above_threshold_is_listed_best_first(client):
+    # The same person registered under two IDs, plus somebody else.
+    enroll(client, "dup_a", "obama.jpg")
+    enroll(client, "dup_b", "obama2.jpg")
+    enroll(client, "other", "biden.jpg")
+
+    body = identify(client, "obama2.jpg").json()
+
+    assert [m["userId"] for m in body["matches"]] == ["dup_b", "dup_a"]
+    assert body["matches"][0]["score"] > body["matches"][1]["score"] >= config.MATCH_THRESHOLD
+    assert body["userId"] == "dup_b"
+    assert body["score"] == body["matches"][0]["score"]
+
+
+def test_single_match_is_a_list_of_one(client):
+    enroll(client, "obama", "obama.jpg")
+    enroll(client, "biden", "biden.jpg")
+
+    body = identify(client, "obama2.jpg").json()
+
+    assert [m["userId"] for m in body["matches"]] == ["obama"]
+
+
+def test_no_match_has_an_empty_list(client):
+    assert identify(client, "obama.jpg").json()["matches"] == []
+    enroll(client, "biden", "biden.jpg")
+    assert identify(client, "obama.jpg").json()["matches"] == []
+    assert identify(client, "two_people.jpg").json()["matches"] == []
+
+
+def test_user_with_several_photos_is_listed_once(client):
+    enroll(client, "u1", "obama.jpg")
+    enroll(client, "u1", "obama2.jpg", replace="false")
+
+    body = identify(client, "obama2.jpg").json()
+
+    assert [m["userId"] for m in body["matches"]] == ["u1"]
+
+
+def test_match_list_is_capped(client, monkeypatch):
+    enroll(client, "dup_a", "obama.jpg")
+    enroll(client, "dup_b", "obama2.jpg")
+    monkeypatch.setattr(config, "MAX_MATCHES", 1)
+
+    body = identify(client, "obama2.jpg").json()
+
+    assert [m["userId"] for m in body["matches"]] == ["dup_b"]

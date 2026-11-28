@@ -6,7 +6,10 @@ const app = express();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 8 * 1024 * 1024 } });
 
 // Stand-in for the real user table.
-const users = new Map([['user_101', { id: 'user_101', name: 'Test User' }]]);
+const users = new Map([
+  ['user_101', { id: 'user_101', name: 'Test User' }],
+  ['user_102', { id: 'user_102', name: 'Second User' }],
+]);
 
 // 1. Registration / photo change: save the photo as you do today, then enrol it.
 app.post('/api/users/:id/photo', upload.single('image'), async (req, res, next) => {
@@ -19,20 +22,28 @@ app.post('/api/users/:id/photo', upload.single('image'), async (req, res, next) 
 });
 
 // 2. Capture from the frontend: who is this?
+// Responds with every user who matches, best first. Usually that is one user.
+// When there are several, the frontend shows them and a person picks.
 app.post('/api/face/identify', upload.single('image'), async (req, res, next) => {
   try {
     if (!req.file) return res.status(400).json({ error: 'IMAGE_REQUIRED' });
     const result = await identifyFace(req.file.buffer);
-    if (result.userId === 'NOT_FOUND') {
-      return res.json({ userId: 'NOT_FOUND', reason: result.reason });
+
+    const matches = [];
+    for (const match of result.matches) {
+      const user = users.get(match.userId); // replace with your DB lookup
+      if (user) {
+        matches.push({ userId: user.id, score: match.score, user });
+      } else {
+        // Enrolled in the face service but deleted from the user table.
+        await forgetFace(match.userId);
+      }
     }
-    const user = users.get(result.userId); // replace with your DB lookup
-    if (!user) {
-      // Enrolled in the face service but deleted from the user table.
-      await forgetFace(result.userId);
-      return res.json({ userId: 'NOT_FOUND', reason: 'BELOW_THRESHOLD' });
+
+    if (matches.length === 0) {
+      return res.json({ userId: 'NOT_FOUND', reason: result.reason || 'BELOW_THRESHOLD', matches: [] });
     }
-    res.json({ userId: user.id, user });
+    res.json({ userId: matches[0].userId, matches });
   } catch (err) { next(err); }
 });
 

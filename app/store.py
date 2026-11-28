@@ -114,15 +114,35 @@ class FaceStore:
                 self._update_index(collection, user_id, drop=True, add=None)
             return removed
 
-    def search(self, collection: str, embedding: np.ndarray) -> Optional[Tuple[str, float]]:
-        """Return the closest enrolled user and the cosine similarity, if any."""
+    def search(
+        self, collection: str, embedding: np.ndarray, threshold: float, limit: int
+    ) -> Optional[Tuple[float, List[Tuple[str, float]]]]:
+        """Compare a face against a collection.
+
+        Returns None when the collection is empty. Otherwise returns the best
+        cosine similarity found, and the users scoring at or above `threshold`
+        as (user id, score) pairs, best first, at most `limit` of them. A user
+        with several photos appears once, with their best score.
+        """
         entry = self._index.get(collection)  # tuple swap is atomic, no lock needed
         if entry is None:
             return None
         ids, matrix = entry
         scores = matrix @ embedding
-        best = int(np.argmax(scores))
-        return ids[best], float(scores[best])
+        hits = np.flatnonzero(scores >= threshold)
+        # Stable sort, so equal scores keep enrolment order.
+        hits = hits[np.argsort(-scores[hits], kind="stable")]
+        matches: List[Tuple[str, float]] = []
+        seen = set()
+        for i in hits:
+            user_id = ids[i]
+            if user_id in seen:
+                continue
+            seen.add(user_id)
+            matches.append((user_id, float(scores[i])))
+            if len(matches) == limit:
+                break
+        return float(scores.max()), matches
 
     def stats(self) -> Dict[str, Dict[str, int]]:
         return {
