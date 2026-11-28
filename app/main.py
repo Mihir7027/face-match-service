@@ -1,0 +1,166 @@
+"""HTTP API of the face-match service.
+
+There is no authentication: the service is meant to listen on 127.0.0.1
+and be called only by the backend running on the same server.
+
+    POST   /enroll            register or replace a user's face
+    POST   /identify          find which enrolled user a captured image shows
+    DELETE /faces/{user_id}   forget a user
+    GET    /health            status and counts
+"""
+import re
+from contextlib import asynccontextmanager
+from typing import Optional
+
+from fastapi import FastAPI, File, Form, Query, UploadFile
+from fastapi.responses import FileResponse, JSONResponse
+
+from . import config
+from .engine import FaceEngine, ImageError
+from .store import FaceStore
+
+NOT_FOUND = "NOT_FOUND"
+NAME = re.compile(r"^[A-Za-z0-9_.:@-]{1,128}$")
+
+
+class ApiError(Exception):
+    def __init__(self, status: int, code: str, message: str) -> None:
+        self.status, self.code, self.message = status, code, message
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    app.state.engine = FaceEngine()
+    app.state.store = FaceStore(config.DB_PATH, app.state.engine.model_id)
+    yield
+    app.state.store.close()
+
+
+app = FastAPI(title="Face Match Service", version="1.0.0", lifespan=lifespan)
+
+
+@app.exception_handler(ApiError)
+async def api_error_handler(_, exc: ApiError) -> JSONResponse:
+    return JSONResponse(status_code=exc.status, content={"error": exc.code, "message": exc.message})
+
+
+def check_name(value: str, field: str) -> str:
+    if not NAME.match(value):
+        raise ApiError(
+            400, "INVALID_" + field.upper(),
+            f"{field} must be 1-128 characters of letters, digits and _ . : @ -",
+        )
+    return value
+
+
+async def read_image(upload: UploadFile) -> bytes:
+    data = await upload.read(config.MAX_IMAGE_BYTES + 1)
+    if len(data) > config.MAX_IMAGE_BYTES:
+        raise ApiError(413, "IMAGE_TOO_LARGE", f"image exceeds {config.MAX_IMAGE_BYTES} bytes")
+    if not data:
+        raise ApiError(400, "INVALID_IMAGE", "image is empty")
+    return data
+
+
+def detect(data: bytes):
+    try:
+        return app.state.engine.faces(data)
+    except ImageError:
+        raise ApiError(400, "INVALID_IMAGE", "file is not a readable image (use JPEG, PNG or WebP)")
+
+
+@app.get("/health")
+def health():
+    return {
+        "status": "ok",
+        "model": app.state.engine.model_id,
+        "threshold": config.MATCH_THRESHOLD,
+        "collections": app.state.store.stats(),
+    }
+
+
+@app.post("/enroll")
+async def enroll(
+    image: UploadFile = File(...),
+    userId: str = Form(...),
+    collection: str = Form("default"),
+    replace: bool = Form(True),
+):
+    """Store the face in `image` for `userId`.
+
+    With replace=true (default) the user's earlier faces are dropped, so this
+    is safe to call again whenever the profile photo changes. With
+    replace=false the face is added, which improves matching when you have
+    several photos of the same person.
+    """
+    check_name(userId, "userId")
+    check_name(collection, "collection")
+    if userId == NOT_FOUND:
+        raise ApiError(400, "INVALID_USERID", f"'{NOT_FOUND}' is reserved")
+
+    faces = detect(await read_image(image))
+    if not faces:
+        raise ApiError(422, "NO_FACE", "no face found in the image")
+    if len(faces) > 1:
+        raise ApiError(422, "MULTIPLE_FACES", f"{len(faces)} faces found; enrol a photo with one person")
+    face = faces[0]
+    if min(face.width, face.height) < config.MIN_FACE_SIZE:
+        raise ApiError(
+            422, "FACE_TOO_SMALL",
+            f"face is {face.width}x{face.height}px; at least {config.MIN_FACE_SIZE}px is needed",
+        )
+
+    count = app.state.store.enroll(collection, userId, face.embedding, replace)
+    return {"userId": userId, "collection": collection, "faces": count}
+
+
+@app.post("/identify")
+async def identify(
+    image: UploadFile = File(...),
+    collection: str = Form("default"),
+):
+    """Return the enrolled user shown in `image`, or userId "NOT_FOUND".
+
+    Always answers 200 for a readable image. `reason` says why there was no
+    match: NO_FACE or MULTIPLE_FACES (ask the user to retake),
+    EMPTY_COLLECTION, or BELOW_THRESHOLD (a face was seen but it is nobody
+    enrolled). Small background faces are ignored; MULTIPLE_FACES is only
+    returned when two faces are of similar size.
+    """
+    check_name(collection, "collection")
+    faces = detect(await read_image(image))
+    if not faces:
+        return {"userId": NOT_FOUND, "matched": False, "score": None,
+                "reason": "NO_FACE", "facesDetected": 0}
+    if len(faces) > 1:
+        main_area = faces[0].width * faces[0].height
+        if faces[1].width * faces[1].height >= config.AMBIGUOUS_FACE_RATIO * main_area:
+            return {"userId": NOT_FOUND, "matched": False, "score": None,
+                    "reason": "MULTIPLE_FACES", "facesDetected": len(faces)}
+
+    hit = app.state.store.search(collection, faces[0].embedding)
+    if hit is None:
+        return {"userId": NOT_FOUND, "matched": False, "score": None,
+                "reason": "EMPTY_COLLECTION", "facesDetected": len(faces)}
+
+    user_id, score = hit
+    score = round(score, 4)
+    if score < config.MATCH_THRESHOLD:
+        return {"userId": NOT_FOUND, "matched": False, "score": score,
+                "reason": "BELOW_THRESHOLD", "facesDetected": len(faces)}
+    return {"userId": user_id, "matched": True, "score": score,
+            "reason": None, "facesDetected": len(faces)}
+
+
+@app.delete("/faces/{user_id}")
+def delete_faces(user_id: str, collection: str = Query("default")):
+    check_name(user_id, "userId")
+    check_name(collection, "collection")
+    removed = app.state.store.delete(collection, user_id)
+    return {"userId": user_id, "collection": collection, "removed": removed}
+
+
+if config.ENABLE_DEMO:
+    @app.get("/demo", include_in_schema=False)
+    def demo() -> FileResponse:
+        return FileResponse(config.ROOT / "app" / "demo.html")
