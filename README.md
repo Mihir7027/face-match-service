@@ -1,7 +1,8 @@
 # Face Match Service: self-hosted face recognition API for any backend
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
-[![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![Tests](https://github.com/Mihir7027/face-match-service/actions/workflows/tests.yml/badge.svg)](https://github.com/Mihir7027/face-match-service/actions/workflows/tests.yml)
+[![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![OpenCV](https://img.shields.io/badge/OpenCV-YuNet%20%2B%20SFace-5C3EE8?logo=opencv&logoColor=white)](https://github.com/opencv/opencv_zoo)
 [![CPU only](https://img.shields.io/badge/GPU-not%20required-lightgrey)](#requirements)
@@ -27,9 +28,9 @@ Frontend ──► your backend ──► Face Match Service (127.0.0.1:8000) �
 | **Face recogniser** | [SFace](https://github.com/opencv/opencv_zoo/tree/main/models/face_recognition_sface), 128-d embeddings (Apache-2.0 licence), 99.40% on LFW in OpenCV Zoo's evaluation |
 | **Storage** | SQLite file with an in-memory index; photos are never saved |
 | **Hardware** | Any CPU. No GPU, Docker or database server |
-| **Runtime** | Python 3.9+, `opencv-python-headless`, NumPy, FastAPI |
+| **Runtime** | Python 3.11+, `opencv-python-headless`, NumPy, FastAPI |
 | **Licence** | MIT for the code; models keep their own permissive licences |
-| **Tests** | 17 automated API tests (pytest) |
+| **Tests** | 17 automated API tests (pytest), run on every pull request on Python 3.11 to 3.14 |
 
 ## Why use Face Match Service?
 
@@ -65,7 +66,7 @@ Frontend ──► your backend ──► Face Match Service (127.0.0.1:8000) �
 
 ### Requirements
 
-Python 3.9 or newer. No GPU, Docker or external database.
+Python 3.11 or newer. No GPU, Docker or external database.
 
 ### Install and run
 
@@ -232,7 +233,7 @@ No. Each photo is decoded in memory, turned into a 128-number embedding and disc
 
 ### Does it need a GPU, Docker or a database server?
 
-No. It runs on any CPU with Python 3.9+. Storage is a single SQLite file.
+No. It runs on any CPU with Python 3.11+. Storage is a single SQLite file.
 
 ### How accurate is it?
 
