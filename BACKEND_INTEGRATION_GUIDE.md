@@ -39,7 +39,7 @@ Facts worth knowing before you integrate:
 | Where it stores it | One SQLite file, `data/faces.db`, inside the service folder. |
 | Access to your database | None. It never reads or writes the backend's database. |
 | Authentication | **None.** It listens on `127.0.0.1` and trusts every caller. See [section 11](#11-security-and-privacy). |
-| Dependencies | Python 3.9+ only. No GPU, no Docker, no external database. |
+| Dependencies | Python 3.11+ only. No GPU, no Docker, no external database. |
 | Speed | About 20 ms per identification on an Apple Silicon laptop. Expect a similar order on a server CPU. |
 | Memory | About 300 MB of RAM while running. |
 
@@ -91,7 +91,7 @@ On Windows the steps are the same, except the virtual environment's programs are
 
 | Item | Requirement |
 |---|---|
-| Python | 3.9 or newer (`python3 --version`) |
+| Python | 3.11 or newer (`python3 --version`) |
 | CPU | 64-bit x86 or ARM. No GPU needed. |
 | RAM | 512 MB free |
 | Disk | About 300 MB (Python packages 115 MB, models 39 MB, plus the database) |
@@ -104,6 +104,19 @@ Install Python's virtual environment support if it is missing:
 sudo apt update
 sudo apt install -y python3 python3-venv python3-pip
 ```
+
+Ubuntu 24.04 and Debian 12 or newer ship Python 3.11 or later, so the commands above are enough.
+**Ubuntu 22.04 ships Python 3.10, which is too old.** Install a newer Python alongside it, for
+example from the [deadsnakes PPA](https://launchpad.net/~deadsnakes/+archive/ubuntu/ppa):
+
+```bash
+sudo add-apt-repository ppa:deadsnakes/ppa
+sudo apt update
+sudo apt install -y python3.12 python3.12-venv
+```
+
+Then, in step 3.3, create the virtual environment with `python3.12 -m venv .venv` instead of
+`python3 -m venv .venv`.
 
 ### 3.2 Copy the project to the server
 
