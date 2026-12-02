@@ -1,0 +1,29 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it using the metadata below."
+type: software
+title: "Face Match Service: self-hosted face recognition API"
+abstract: >-
+  Face Match Service is an open-source, self-hosted face recognition REST API
+  written in Python. It enrols faces against application user IDs and performs
+  1:N identification on CPU using the YuNet face detector and the SFace face
+  recogniser from the OpenCV Model Zoo, storing only face embeddings in SQLite.
+authors:
+  - family-names: Parmar
+    given-names: Mihir
+    alias: Mihir7027
+version: 1.0.0
+date-released: "2026-12-02"
+license: MIT
+repository-code: "https://github.com/Mihir7027/face-match-service"
+url: "https://github.com/Mihir7027/face-match-service"
+keywords:
+  - face recognition
+  - face identification
+  - face matching
+  - self-hosted
+  - REST API
+  - FastAPI
+  - OpenCV
+  - YuNet
+  - SFace
+  - biometrics
