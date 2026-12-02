@@ -153,6 +153,8 @@ if (result.userId === 'NOT_FOUND') {
 }
 ```
 
+For a full walkthrough (enrolment, selfie sign-in and the browser code), read [Add face login to a Node.js app without a cloud API](https://dev.to/parmar_mihir/add-face-login-to-a-nodejs-app-without-a-cloud-api-5946) on DEV.
+
 **Python:**
 
 ```python
@@ -249,7 +251,7 @@ Yes. It doesn't include liveness detection. Add an anti-spoofing step before it 
 
 ### How do I add face recognition to a Node.js app?
 
-Run this service next to your Node backend, then use the client in `examples/node/faceClient.js`: call `enrollFace()` when a user saves a profile photo and `identifyFace()` when they sign in with a selfie.
+Run this service next to your Node backend, then use the client in `examples/node/faceClient.js`: call `enrollFace()` when a user saves a profile photo and `identifyFace()` when they sign in with a selfie. There's a [step-by-step tutorial on DEV](https://dev.to/parmar_mihir/add-face-login-to-a-nodejs-app-without-a-cloud-api-5946).
 
 ### How do I delete a person's face data?
 
