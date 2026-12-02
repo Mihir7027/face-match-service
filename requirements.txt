@@ -2,6 +2,6 @@ fastapi==0.165.0
 uvicorn==0.55.0
 python-multipart==0.0.34
 opencv-python-headless==5.1.0.95
-numpy==2.4.6
+numpy==2.5.5
 httpx==0.29.0
 python-dotenv==1.2.4
