@@ -39,7 +39,7 @@ Facts worth knowing before you integrate:
 | Where it stores it | One SQLite file, `data/faces.db`, inside the service folder. |
 | Access to your database | None. It never reads or writes the backend's database. |
 | Authentication | **None.** It listens on `127.0.0.1` and trusts every caller. See [section 11](#11-security-and-privacy). |
-| Dependencies | Python 3.9+ only. No GPU, no Docker, no external database. |
+| Dependencies | Python 3.11+ only. No GPU, no Docker, no external database. |
 | Speed | About 20 ms per identification on an Apple Silicon laptop. Expect a similar order on a server CPU. |
 | Memory | About 300 MB of RAM while running. |
 
@@ -91,7 +91,7 @@ On Windows the steps are the same, except the virtual environment's programs are
 
 | Item | Requirement |
 |---|---|
-| Python | 3.9 or newer (`python3 --version`) |
+| Python | 3.11 or newer (`python3 --version`) |
 | CPU | 64-bit x86 or ARM. No GPU needed. |
 | RAM | 512 MB free |
 | Disk | About 300 MB (Python packages 115 MB, models 39 MB, plus the database) |
