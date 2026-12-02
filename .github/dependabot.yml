@@ -7,9 +7,11 @@ updates:
       day: monday
     open-pull-requests-limit: 5
     ignore:
-      # NumPy 2.5+ needs Python 3.12. Remove when Python 3.11 support ends.
+      # NumPy 2.5+ needs Python 3.12, so skip routine minor and major NumPy
+      # bumps while Python 3.11 is supported. update-types only affects
+      # version updates, so Dependabot security updates still come through.
       - dependency-name: numpy
-        versions: [">=2.5"]
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
     groups:
       python-minor-and-patch:
         update-types: [minor, patch]
