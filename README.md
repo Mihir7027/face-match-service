@@ -74,3 +74,16 @@ curl -X POST http://127.0.0.1:8000/identify -F image=@capture.jpg
 2. **Embed** it with SFace into a 128-number vector (Apache-2.0 licence). Both models come from the OpenCV Model Zoo.
 3. **Compare** the vector against every enrolled vector by cosine similarity and take the best one,
    if it is above the threshold.
+
+## Privacy
+
+Face embeddings are biometric data. Laws such as the GDPR (EU), BIPA (Illinois) and the
+DPDP Act (India) may require informed consent before enrolling someone, a stated purpose,
+a retention limit and a way to delete their data (`DELETE /faces/{userId}`).
+Whoever deploys this service is responsible for complying with the laws that apply to them.
+
+## License
+
+[MIT](LICENSE). The YuNet and SFace models are downloaded separately and keep their own
+licences (MIT and Apache-2.0). Test photo credits are in
+[tests/fixtures/README.md](tests/fixtures/README.md).
