@@ -1,0 +1,13 @@
+# The image only copies requirements.txt, scripts/download_models.py and app/.
+.git
+.github
+.venv
+.env
+data
+models
+tests
+examples
+**/__pycache__
+**/*.pyc
+.pytest_cache
+*.failed.csv
