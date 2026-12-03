@@ -16,7 +16,7 @@ All notable changes to Face Match Service are listed here. The format follows [K
 ### Changed
 
 - **Python 3.11 or newer is now required** (1.0.0 said 3.9). Python 3.9 and 3.10 are past end-of-life, and current FastAPI and NumPy releases need 3.11.
-- Dependencies are pinned to exact versions in `requirements.txt`, so installing a release always gets the same packages.
+- The packages the service uses directly (FastAPI, OpenCV, NumPy and the rest) are pinned to exact versions in `requirements.txt`. Their own dependencies aren't locked yet, so those can still change between installs.
 - The README links to a step-by-step Node.js tutorial on DEV.
 
 ## [1.0.0] - 2026-12-02
