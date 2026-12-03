@@ -39,7 +39,7 @@ Facts worth knowing before you integrate:
 | Where it stores it | One SQLite file, `data/faces.db`, inside the service folder. |
 | Access to your database | None. It never reads or writes the backend's database. |
 | Authentication | **None.** It listens on `127.0.0.1` and trusts every caller. See [section 11](#11-security-and-privacy). |
-| Dependencies | Python 3.11+ only. No GPU, no Docker, no external database. |
+| Dependencies | Python 3.11+, or Docker. No GPU, no external database. |
 | Speed | About 20 ms per identification on an Apple Silicon laptop. Expect a similar order on a server CPU. |
 | Memory | About 300 MB of RAM while running. |
 
@@ -86,6 +86,8 @@ been run on your server, so verify each step with the checks given.
 On Windows the steps are the same, except the virtual environment's programs are in
 `.venv\Scripts\` instead of `.venv/bin/`, and you would use a Windows service manager
 (or pm2) instead of systemd.
+
+To run it with Docker instead, see [3.10](#310-running-with-docker-instead).
 
 ### 3.1 Server requirements
 
@@ -276,6 +278,27 @@ curl http://127.0.0.1:8000/health
 
 Enrolled users are kept across restarts and updates, because they live in `data/faces.db`.
 
+### 3.10 Running with Docker instead
+
+If the server already uses Docker, you can skip 3.2 to 3.6 and run the published image. It includes both models.
+
+```bash
+docker run -d --name face-match --restart unless-stopped \
+  -p 127.0.0.1:8000:8000 -v face-data:/app/data \
+  ghcr.io/mihir7027/face-match-service:1.2.0
+curl http://127.0.0.1:8000/health
+```
+
+When the Node backend runs in a container too, put both on one Docker network and leave out `-p`, so the port is never published:
+
+```bash
+docker network create backend-net
+docker run -d --name face-match --restart unless-stopped --network backend-net \
+  -v face-data:/app/data ghcr.io/mihir7027/face-match-service:1.2.0
+```
+
+Start the backend container with `--network backend-net` as well; it then uses `FACE_URL=http://face-match:8000`. To update, pull the new tag and recreate the container with the same volume. Enrolled faces stay in `face-data`.
+
 ---
 
 ## 4. API reference
@@ -441,7 +464,7 @@ curl -X DELETE "http://127.0.0.1:8000/faces/user_101?collection=app_b"
 ```json
 {
   "status": "ok",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "model": "face_recognition_sface_2021dec.onnx",
   "threshold": 0.4,
   "collections": { "default": { "users": 250, "faces": 250 } }
@@ -917,7 +940,7 @@ Stop the service, delete `data/faces.db` (and `-wal`, `-shm`), start the service
 | Service will not start: `address already in use` | Port 8000 is taken | Use another `--port` and update `FACE_URL` in the backend |
 | Service will not start: `Database was built with model ...` | The model file was changed after users were enrolled | Restore the original model, or delete `data/faces.db` and re-enrol everyone |
 | Backend gets `SERVICE_UNAVAILABLE` / `ECONNREFUSED` | Service is not running, or `FACE_URL` is wrong | `curl http://127.0.0.1:8000/health` on the server; check the logs |
-| Backend runs in Docker and cannot connect | Inside a container `127.0.0.1` is the container itself | Run the backend container with host networking, or run the face service in the same network and bind it to that private interface only |
+| Backend runs in Docker and cannot connect | Inside a container `127.0.0.1` is the container itself | Run the face service in the same Docker network (see 3.10) and call it by container name, or run the backend with host networking |
 | `/identify` always returns `EMPTY_COLLECTION` | Nobody enrolled, or enrol and identify use different `collection` values | Check `GET /health`; use the same collection in both calls |
 | `/identify` returns `NOT_FOUND` for a registered user | The user was never enrolled, the enrolment photo is poor, or the capture is dark or angled | Check `score` in the response. Re-enrol with a clear frontal photo. |
 | `NO_FACE` on a photo that clearly has a face | Face is very small, heavily rotated, or covered | Use a closer, upright photo. As a last resort lower `FACE_DETECT_SCORE` to `0.6`. |
