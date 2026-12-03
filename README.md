@@ -28,10 +28,10 @@ Frontend ──► your backend ──► Face Match Service (127.0.0.1:8000) �
 | **Face detector** | [YuNet](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet) (MIT licence) |
 | **Face recogniser** | [SFace](https://github.com/opencv/opencv_zoo/tree/main/models/face_recognition_sface), 128-d embeddings (Apache-2.0 licence), 99.40% on LFW in OpenCV Zoo's evaluation |
 | **Storage** | SQLite file with an in-memory index; photos are never saved |
-| **Hardware** | Any CPU. No GPU, Docker or database server |
+| **Hardware** | Any CPU. No GPU or database server; Docker optional |
 | **Runtime** | Python 3.11+, `opencv-python-headless`, NumPy, FastAPI |
 | **Licence** | MIT for the code; models keep their own permissive licences |
-| **Tests** | 17 automated API tests (pytest), run on every pull request on Python 3.11 to 3.14 |
+| **Tests** | 19 automated API tests (pytest) on Python 3.11 to 3.14, plus a Docker image check, on every pull request |
 
 ## Why use Face Match Service?
 
@@ -67,7 +67,29 @@ Frontend ──► your backend ──► Face Match Service (127.0.0.1:8000) �
 
 ### Requirements
 
-Python 3.11 or newer. No GPU, Docker or external database.
+Python 3.11 or newer, or Docker. No GPU or external database.
+
+### Run with Docker
+
+The image has both models built in, so it starts without downloading anything. It runs on Intel/AMD and ARM machines, including Apple Silicon Macs.
+
+```bash
+docker run -d --name face-match -p 127.0.0.1:8000:8000 -v face-data:/app/data \
+  ghcr.io/mihir7027/face-match-service:latest
+```
+
+- `-p 127.0.0.1:8000:8000` makes the API reachable only from the same machine. Keep it that way: the service has no authentication.
+- Enrolled faces live in the `face-data` volume, so they survive restarts and upgrades.
+- Settings are environment variables, for example `-e FACE_MATCH_THRESHOLD=0.45` (see [Configuration](#configuration)).
+- To pin a release, use its version as the tag, for example `:1.2.0`.
+
+If your backend also runs in Docker, put both containers on the same Docker network and call `http://face-match:8000` from the backend, without publishing the port at all.
+
+To build the image yourself without cloning the repository:
+
+```bash
+docker build -t face-match-service https://github.com/Mihir7027/face-match-service.git
+```
 
 ### Install and run
 
@@ -236,7 +258,7 @@ No. Each photo is decoded in memory, turned into a 128-number embedding and disc
 
 ### Does it need a GPU, Docker or a database server?
 
-No. It runs on any CPU with Python 3.11+. Storage is a single SQLite file.
+No. It runs on any CPU with Python 3.11+, and storage is a single SQLite file. Docker is optional: a ready-made image is published on GitHub Container Registry.
 
 ### How accurate is it?
 
@@ -277,6 +299,7 @@ face_recognition is a Python library built on dlib, which often has to be compil
 | `tests/` | Automated tests |
 | `BACKEND_INTEGRATION_GUIDE.md` | Deployment, full API, operations and troubleshooting |
 | `CHANGELOG.md` | What changed in each release |
+| `Dockerfile` | Container image with both models included |
 
 ## Running the tests
 
@@ -298,14 +321,16 @@ Face Match Service follows [Semantic Versioning](https://semver.org/). Every rel
 `main` always has the latest code. To run a fixed release instead, clone its tag:
 
 ```bash
-git clone --branch v1.1.0 --depth 1 https://github.com/Mihir7027/face-match-service.git
+git clone --branch v1.2.0 --depth 1 https://github.com/Mihir7027/face-match-service.git
 ```
+
+Docker images use the same versions as tags: `:1.2.0`, `:1.2`, `:1`, and `:latest` for the newest release.
 
 `GET /health` reports the running version in its `version` field.
 
 ## Contributing
 
-Contributions are welcome: bug reports, docs, tests and features. Ideas on the list include a Dockerfile, optional API-key authentication, a pluggable liveness check and a Python client package. Please read the [contributing guide](https://github.com/Mihir7027/.github/blob/main/CONTRIBUTING.md) and open an issue before starting large changes.
+Contributions are welcome: bug reports, docs, tests and features. Ideas on the list include optional API-key authentication, a pluggable liveness check and a Python client package. Please read the [contributing guide](https://github.com/Mihir7027/.github/blob/main/CONTRIBUTING.md) and open an issue before starting large changes.
 
 ## Citing
 
