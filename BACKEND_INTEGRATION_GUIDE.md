@@ -441,13 +441,14 @@ curl -X DELETE "http://127.0.0.1:8000/faces/user_101?collection=app_b"
 ```json
 {
   "status": "ok",
+  "version": "1.1.0",
   "model": "face_recognition_sface_2021dec.onnx",
   "threshold": 0.4,
   "collections": { "default": { "users": 250, "faces": 250 } }
 }
 ```
 
-Use it for monitoring, and to check that the enrolled user count matches what you expect.
+Use it for monitoring, and to check that the enrolled user count matches what you expect. `version` is the release that is running; compare it with the [latest release](https://github.com/Mihir7027/face-match-service/releases) before upgrading.
 
 ---
 
