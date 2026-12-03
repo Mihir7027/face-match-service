@@ -11,8 +11,8 @@ authors:
   - family-names: Parmar
     given-names: Mihir
     alias: Mihir7027
-version: 1.0.0
-date-released: "2026-12-02"
+version: 1.1.0
+date-released: "2026-12-03"
 license: MIT
 repository-code: "https://github.com/Mihir7027/face-match-service"
 url: "https://github.com/Mihir7027/face-match-service"
