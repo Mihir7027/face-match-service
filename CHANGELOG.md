@@ -4,6 +4,18 @@ All notable changes to Face Match Service are listed here. The format follows [K
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-03
+
+### Added
+
+- A Dockerfile, and a ready-made image on GitHub Container Registry: `ghcr.io/mihir7027/face-match-service`. It includes both models and is built for amd64 and arm64.
+- Every pull request now builds the image and checks that it can enrol and identify a face. Each release publishes the image with the tags `X.Y.Z`, `X.Y`, `X` and `latest`.
+- Dependabot updates for the Docker base image.
+
+### Changed
+
+- The README and the integration guide explain how to run the service with Docker, without cloning the repository.
+
 ## [1.1.0] - 2026-12-03
 
 ### Added
@@ -30,6 +42,7 @@ First public release.
 - SQLite storage of embeddings (never photos) with an in-memory search index.
 - Collections, a webcam demo page, a bulk enrolment script, and a Node.js client with an Express example.
 
-[Unreleased]: https://github.com/Mihir7027/face-match-service/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/Mihir7027/face-match-service/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/Mihir7027/face-match-service/releases/tag/v1.2.0
 [1.1.0]: https://github.com/Mihir7027/face-match-service/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/Mihir7027/face-match-service/releases/tag/v1.0.0
