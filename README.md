@@ -1,6 +1,7 @@
 # Face Match Service: self-hosted face recognition API for any backend
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/Mihir7027/face-match-service)](https://github.com/Mihir7027/face-match-service/releases)
 [![Tests](https://github.com/Mihir7027/face-match-service/actions/workflows/tests.yml/badge.svg)](https://github.com/Mihir7027/face-match-service/actions/workflows/tests.yml)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
@@ -104,7 +105,7 @@ Images are sent as `multipart/form-data` (JPEG, PNG or WebP, up to 8 MB by defau
 | `POST /enroll` | `image`, `userId`, `collection`?, `replace`? | Register or replace a user's face. `replace=false` adds an extra photo for better matching |
 | `POST /identify` | `image`, `collection`? | Returns the best `userId` and every match above the threshold, or `"NOT_FOUND"` with a `reason` |
 | `DELETE /faces/{userId}` | query `collection`? | Forget a user completely |
-| `GET /health` | | Status, model, threshold and enrolled counts |
+| `GET /health` | | Status, version, model, threshold and enrolled counts |
 
 **A match:**
 
@@ -275,6 +276,7 @@ face_recognition is a Python library built on dlib, which often has to be compil
 | `examples/node/` | Node client and Express example |
 | `tests/` | Automated tests |
 | `BACKEND_INTEGRATION_GUIDE.md` | Deployment, full API, operations and troubleshooting |
+| `CHANGELOG.md` | What changed in each release |
 
 ## Running the tests
 
@@ -282,6 +284,24 @@ face_recognition is a Python library built on dlib, which often has to be compil
 .venv/bin/pip install -r requirements-dev.txt
 .venv/bin/python -m pytest
 ```
+
+## Versioning
+
+Face Match Service follows [Semantic Versioning](https://semver.org/). Every release has a `vX.Y.Z` tag that can't be moved or deleted, and its changes are listed in [`CHANGELOG.md`](CHANGELOG.md).
+
+| Release | What changes | Example |
+| --- | --- | --- |
+| Major | Something that can break an existing integration: a renamed field, a removed endpoint, or a database file older versions can't read | 1.4.2 → 2.0.0 |
+| Minor | New features, or dropping a Python version that has reached end-of-life | 1.1.0 → 1.2.0 |
+| Patch | Bug fixes only | 1.1.0 → 1.1.1 |
+
+`main` always has the latest code. To run a fixed release instead, clone its tag:
+
+```bash
+git clone --branch v1.1.0 --depth 1 https://github.com/Mihir7027/face-match-service.git
+```
+
+`GET /health` reports the running version in its `version` field.
 
 ## Contributing
 

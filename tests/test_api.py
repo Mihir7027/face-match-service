@@ -5,10 +5,11 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
-from app import config
+from app import __version__, config
 from app.main import app
 
 FIXTURES = Path(__file__).parent / "fixtures"
+ROOT = Path(__file__).parent.parent
 
 
 @pytest.fixture
@@ -28,6 +29,17 @@ def enroll(client, user_id, name, **extra):
 
 def identify(client, name, **extra):
     return client.post("/identify", files=photo(name), data=extra)
+
+
+def test_health_reports_the_running_version(client):
+    body = client.get("/health").json()
+    assert body["status"] == "ok"
+    assert body["version"] == __version__
+
+
+def test_version_matches_citation_and_changelog():
+    assert f"version: {__version__}\n" in (ROOT / "CITATION.cff").read_text()
+    assert f"## [{__version__}]" in (ROOT / "CHANGELOG.md").read_text()
 
 
 def test_identifies_enrolled_user_from_a_different_photo(client):

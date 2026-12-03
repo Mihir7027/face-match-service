@@ -6,7 +6,7 @@ and be called only by the backend running on the same server.
     POST   /enroll            register or replace a user's face
     POST   /identify          find which enrolled user(s) a captured image shows
     DELETE /faces/{user_id}   forget a user
-    GET    /health            status and counts
+    GET    /health            status, version and counts
 """
 import re
 from contextlib import asynccontextmanager
@@ -15,7 +15,7 @@ from typing import Optional
 from fastapi import FastAPI, File, Form, Query, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 
-from . import config
+from . import __version__, config
 from .engine import FaceEngine, ImageError
 from .store import FaceStore
 
@@ -36,7 +36,7 @@ async def lifespan(app: FastAPI):
     app.state.store.close()
 
 
-app = FastAPI(title="Face Match Service", version="1.0.0", lifespan=lifespan)
+app = FastAPI(title="Face Match Service", version=__version__, lifespan=lifespan)
 
 
 @app.exception_handler(ApiError)
@@ -73,6 +73,7 @@ def detect(data: bytes):
 def health():
     return {
         "status": "ok",
+        "version": __version__,
         "model": app.state.engine.model_id,
         "threshold": config.MATCH_THRESHOLD,
         "collections": app.state.store.stats(),
