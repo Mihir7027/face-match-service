@@ -1,4 +1,4 @@
-from pathlib import Path
+﻿from pathlib import Path
 
 import cv2
 import numpy as np
@@ -15,6 +15,8 @@ ROOT = Path(__file__).parent.parent
 @pytest.fixture
 def client(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "DB_PATH", tmp_path / "faces.db")
+    monkeypatch.delenv("FACE_API_KEY", raising=False)
+    monkeypatch.setattr(config, "FACE_API_KEY", None)
     with TestClient(app) as c:
         yield c
 
@@ -24,11 +26,13 @@ def photo(name):
 
 
 def enroll(client, user_id, name, **extra):
-    return client.post("/enroll", files=photo(name), data={"userId": user_id, **extra})
+    headers = extra.pop("headers", None)
+    return client.post("/enroll", files=photo(name), data={"userId": user_id, **extra}, headers=headers)
 
 
 def identify(client, name, **extra):
-    return client.post("/identify", files=photo(name), data=extra)
+    headers = extra.pop("headers", None)
+    return client.post("/identify", files=photo(name), data=extra, headers=headers)
 
 
 def test_health_reports_the_running_version(client):
@@ -192,3 +196,33 @@ def test_match_list_is_capped(client, monkeypatch):
     body = identify(client, "obama2.jpg").json()
 
     assert [m["userId"] for m in body["matches"]] == ["dup_b"]
+
+
+def test_optional_api_key_auth(client, monkeypatch):
+    monkeypatch.setattr(config, "FACE_API_KEY", "secret-key")
+
+    no_key = enroll(client, "obama", "obama.jpg")
+    assert no_key.status_code == 401
+    assert no_key.json() == {"error": "UNAUTHORIZED", "message": "missing or invalid X-API-Key header"}
+
+    wrong = enroll(client, "obama", "obama.jpg", headers={"X-API-Key": "wrong"})
+    assert wrong.status_code == 401
+    assert wrong.json()["error"] == "UNAUTHORIZED"
+
+    ok = enroll(client, "obama", "obama.jpg", headers={"X-API-Key": "secret-key"})
+    assert ok.status_code == 200
+
+    assert identify(client, "obama2.jpg").status_code == 401
+    assert identify(client, "obama2.jpg", headers={"X-API-Key": "wrong"}).status_code == 401
+    body = identify(client, "obama2.jpg", headers={"X-API-Key": "secret-key"}).json()
+    assert body["userId"] == "obama"
+
+    assert client.delete("/faces/obama").status_code == 401
+    assert client.delete("/faces/obama", headers={"X-API-Key": "wrong"}).status_code == 401
+    removed = client.delete("/faces/obama", headers={"X-API-Key": "secret-key"})
+    assert removed.status_code == 200
+    assert removed.json()["removed"] == 1
+
+    health = client.get("/health")
+    assert health.status_code == 200
+    assert health.json()["status"] == "ok"

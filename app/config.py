@@ -1,4 +1,4 @@
-"""Runtime configuration, read once from environment variables."""
+﻿"""Runtime configuration, read once from environment variables."""
 import os
 from pathlib import Path
 
@@ -39,6 +39,9 @@ MAX_IMAGE_SIDE = _int("FACE_MAX_IMAGE_SIDE", 1280)
 
 DB_PATH = Path(os.environ.get("FACE_DB_PATH", ROOT / "data" / "faces.db"))
 MODEL_DIR = Path(os.environ.get("FACE_MODEL_DIR", ROOT / "models"))
+
+# Optional shared key. When set, mutating and identify endpoints require it.
+FACE_API_KEY = os.environ.get("FACE_API_KEY")
 
 # Serves a webcam test page at /demo. Turn off in production.
 ENABLE_DEMO = os.environ.get("FACE_ENABLE_DEMO", "0") == "1"

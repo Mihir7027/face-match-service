@@ -1,7 +1,8 @@
-"""HTTP API of the face-match service.
+﻿"""HTTP API of the face-match service.
 
-There is no authentication: the service is meant to listen on 127.0.0.1
-and be called only by the backend running on the same server.
+There is no authentication by default: the service is meant to listen on 127.0.0.1
+and be called only by the backend running on the same server. Set FACE_API_KEY to
+require a shared key on mutating and identify endpoints.
 
     POST   /enroll            register or replace a user's face
     POST   /identify          find which enrolled user(s) a captured image shows
@@ -9,10 +10,11 @@ and be called only by the backend running on the same server.
     GET    /health            status, version and counts
 """
 import re
+import secrets
 from contextlib import asynccontextmanager
 from typing import Optional
 
-from fastapi import FastAPI, File, Form, Query, UploadFile
+from fastapi import Depends, FastAPI, File, Form, Header, Query, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 
 from . import __version__, config
@@ -42,6 +44,14 @@ app = FastAPI(title="Face Match Service", version=__version__, lifespan=lifespan
 @app.exception_handler(ApiError)
 async def api_error_handler(_, exc: ApiError) -> JSONResponse:
     return JSONResponse(status_code=exc.status, content={"error": exc.code, "message": exc.message})
+
+
+def require_api_key(x_api_key: Optional[str] = Header(default=None, alias="X-API-Key")) -> None:
+    expected = config.FACE_API_KEY
+    if not expected:
+        return
+    if x_api_key is None or not secrets.compare_digest(x_api_key, expected):
+        raise ApiError(401, "UNAUTHORIZED", "missing or invalid X-API-Key header")
 
 
 def check_name(value: str, field: str) -> str:
@@ -80,7 +90,7 @@ def health():
     }
 
 
-@app.post("/enroll")
+@app.post("/enroll", dependencies=[Depends(require_api_key)])
 async def enroll(
     image: UploadFile = File(...),
     userId: str = Form(...),
@@ -120,7 +130,7 @@ def no_match(reason: str, faces_detected: int, score: Optional[float] = None) ->
             "facesDetected": faces_detected, "matches": []}
 
 
-@app.post("/identify")
+@app.post("/identify", dependencies=[Depends(require_api_key)])
 async def identify(
     image: UploadFile = File(...),
     collection: str = Form("default"),
@@ -167,7 +177,7 @@ async def identify(
     }
 
 
-@app.delete("/faces/{user_id}")
+@app.delete("/faces/{user_id}", dependencies=[Depends(require_api_key)])
 def delete_faces(user_id: str, collection: str = Query("default")):
     check_name(user_id, "userId")
     check_name(collection, "collection")
