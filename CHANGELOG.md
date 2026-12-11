@@ -7,6 +7,7 @@ All notable changes to Face Match Service are listed here. The format follows [K
 ### Added
 
 - `FACE_LIVENESS_HOOK` lets you plug in your own liveness check. `/identify` calls it before matching and answers `LIVENESS_FAILED` when it says the face isn't live ([#9](https://github.com/Mihir7027/face-match-service/issues/9)).
+- `POST /verify` compares the faces in two uploaded photos and returns `matched`, `score` and `threshold`, without enrolling or storing anything ([#16](https://github.com/Mihir7027/face-match-service/issues/16)).
 
 ## [1.2.0] - 2026-12-03
 
