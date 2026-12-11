@@ -8,6 +8,7 @@ and be called only by the backend running on the same server.
     DELETE /faces/{user_id}   forget a user
     GET    /health            status, version and counts
 """
+import logging
 import re
 from contextlib import asynccontextmanager
 from typing import Optional
@@ -17,10 +18,12 @@ from fastapi.responses import FileResponse, JSONResponse
 
 from . import __version__, config
 from .engine import FaceEngine, ImageError
+from .hooks import load_hook
 from .store import FaceStore
 
 NOT_FOUND = "NOT_FOUND"
 NAME = re.compile(r"^[A-Za-z0-9_.:@-]{1,128}$")
+log = logging.getLogger(__name__)
 
 
 class ApiError(Exception):
@@ -30,6 +33,8 @@ class ApiError(Exception):
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # Loaded first, so a wrong FACE_LIVENESS_HOOK stops startup straight away.
+    app.state.liveness = load_hook(config.LIVENESS_HOOK, "FACE_LIVENESS_HOOK")
     app.state.engine = FaceEngine()
     app.state.store = FaceStore(config.DB_PATH, app.state.engine.model_id)
     yield
@@ -135,18 +140,29 @@ async def identify(
 
     Always answers 200 for a readable image. `reason` says why there was no
     match: NO_FACE or MULTIPLE_FACES (ask the user to retake),
-    EMPTY_COLLECTION, or BELOW_THRESHOLD (a face was seen but it is nobody
-    enrolled). Small background faces are ignored; MULTIPLE_FACES is only
-    returned when two faces are of similar size.
+    EMPTY_COLLECTION, BELOW_THRESHOLD (a face was seen but it is nobody
+    enrolled), or LIVENESS_FAILED (FACE_LIVENESS_HOOK is set and said the
+    face is not live). Small background faces are ignored; MULTIPLE_FACES is
+    only returned when two faces are of similar size.
     """
     check_name(collection, "collection")
-    faces = detect(await read_image(image))
+    data = await read_image(image)
+    faces = detect(data)
     if not faces:
         return no_match("NO_FACE", 0)
     if len(faces) > 1:
         main_area = faces[0].width * faces[0].height
         if faces[1].width * faces[1].height >= config.AMBIGUOUS_FACE_RATIO * main_area:
             return no_match("MULTIPLE_FACES", len(faces))
+
+    if app.state.liveness is not None:
+        try:
+            live = app.state.liveness(data, faces[0])
+        except Exception:
+            log.exception("FACE_LIVENESS_HOOK raised an error")
+            raise ApiError(500, "LIVENESS_ERROR", "the liveness check failed; see the service log")
+        if not live:
+            return no_match("LIVENESS_FAILED", len(faces))
 
     found = app.state.store.search(
         collection, faces[0].embedding, config.MATCH_THRESHOLD, max(1, config.MAX_MATCHES)

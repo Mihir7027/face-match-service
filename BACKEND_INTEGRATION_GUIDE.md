@@ -436,6 +436,7 @@ Details:
 | `NO_FACE` | No face in the picture | "No face detected, please retake" |
 | `MULTIPLE_FACES` | Two faces of similar size | "Only one person, please retake" |
 | `EMPTY_COLLECTION` | Nobody is enrolled in this collection | Configuration problem: enrol users first |
+| `LIVENESS_FAILED` | Only with `FACE_LIVENESS_HOOK` set: the face didn't pass the liveness check | "Couldn't verify, please try again" |
 
 Behaviour with several faces: small faces in the background are ignored and the largest face
 is matched. `MULTIPLE_FACES` is returned only when a second face is at least half the size
@@ -817,6 +818,7 @@ Set in `.env`. Restart the service after changing any of them.
 | `FACE_MAX_IMAGE_SIDE` | `1280` | Larger images are shrunk to this before detection, for speed |
 | `FACE_MODEL_DIR` | `models` | Folder containing the two `.onnx` model files |
 | `FACE_ENABLE_DEMO` | `0` | `1` serves a webcam test page at `/demo`. Keep `0` in production. |
+| `FACE_LIVENESS_HOOK` | *(unset)* | Your liveness check as `package.module:function`, run by `/identify` before matching. See [Adding a liveness check](README.md#adding-a-liveness-check). |
 
 ---
 
@@ -924,7 +926,8 @@ Stop the service, delete `data/faces.db` (and `-wal`, `-shm`), start the service
 - **Keep the demo page off in production** (`FACE_ENABLE_DEMO=0`).
 - **No protection against a photo of a photo.** Holding up a picture of a registered user
   will match that user. If a match grants access to anything valuable, add a liveness check
-  in the capture step (for example blink or head-turn detection).
+  in the capture step (for example blink or head-turn detection), or plug one into the service
+  with `FACE_LIVENESS_HOOK` (see [Adding a liveness check](README.md#adding-a-liveness-check)).
 - **Biometric data.** Face embeddings are personal biometric data under most privacy laws.
   Obtain the users' consent, restrict access to `data/faces.db` and its backups, and call
   `DELETE /faces/{userId}` when a user leaves.

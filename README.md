@@ -46,7 +46,7 @@ Frontend ──► your backend ──► Face Match Service (127.0.0.1:8000) �
 
 ### When to choose something else
 
-- **You need liveness or anti-spoofing.** This service doesn't detect whether it's looking at a live person or a printed photo or screen. Add a liveness check before calling it for anything security-critical.
+- **You need liveness or anti-spoofing out of the box.** This service doesn't ship a liveness model, so on its own it can't tell a live person from a printed photo or a screen. You can [plug in your own check](#adding-a-liveness-check), but for anything security-critical make sure it's a strong one.
 - **You need age, gender, emotion or landmark analysis.** Look at [DeepFace](https://github.com/serengil/deepface) or [CompreFace](https://github.com/exadel-inc/CompreFace).
 - **You need a web admin UI, user roles and API keys out of the box.** CompreFace ships those.
 - **You need the highest benchmark accuracy for research.** InsightFace models score higher, within their non-commercial licence.
@@ -155,7 +155,7 @@ Images are sent as `multipart/form-data` (JPEG, PNG or WebP, up to 8 MB by defau
 }
 ```
 
-`reason` tells your app what to say to the user: `NO_FACE` or `MULTIPLE_FACES` (ask them to retake the photo), `BELOW_THRESHOLD` (a face was seen but it isn't anyone enrolled) or `EMPTY_COLLECTION`.
+`reason` tells your app what to say to the user: `NO_FACE` or `MULTIPLE_FACES` (ask them to retake the photo), `BELOW_THRESHOLD` (a face was seen but it isn't anyone enrolled), `EMPTY_COLLECTION`, or `LIVENESS_FAILED` (only when a [liveness check](#adding-a-liveness-check) is set up and the face didn't pass it).
 
 Enrolment errors use HTTP status codes: `400` for an unreadable image or invalid ID, `413` for a file that's too large, and `422` for `NO_FACE`, `MULTIPLE_FACES` or `FACE_TOO_SMALL`.
 
@@ -210,6 +210,26 @@ Set these in `.env` and restart the service.
 | `FACE_DB_PATH` | `./data/faces.db` | Where embeddings are stored |
 | `FACE_MODEL_DIR` | `./models` | Where the model files live |
 | `FACE_ENABLE_DEMO` | `0` | Serve the webcam test page at `/demo`. Keep `0` in production |
+| `FACE_LIVENESS_HOOK` | *(unset)* | Your liveness check, as `package.module:function`. See [Adding a liveness check](#adding-a-liveness-check) |
+
+### Adding a liveness check
+
+The service doesn't ship a liveness model, but you can plug one in. Write a function that takes the uploaded image and the detected face and returns `True` if the face is live:
+
+```python
+# my_liveness.py, next to the app/ folder
+def check(image: bytes, face) -> bool:
+    score = my_antispoof_model(image)  # your model or service
+    return score > 0.5
+```
+
+Then set `FACE_LIVENESS_HOOK=my_liveness:check` and restart.
+
+- The function is loaded once at startup. A wrong name stops the service with an error that says what's wrong.
+- Only `/identify` calls it, after a single face is found and before matching. `/enroll` doesn't.
+- `face` has `width` and `height` in pixels, `score` (detector confidence) and `embedding`.
+- If it returns `False`, `/identify` answers `NOT_FOUND` with `reason: "LIVENESS_FAILED"`. If it raises, the request fails with `500 LIVENESS_ERROR` and the error is logged.
+- With Docker, mount the file into `/app` (for example `-v "$PWD/my_liveness.py:/app/my_liveness.py:ro"`). Any packages it needs must be installed in the image.
 
 ## How it works
 
@@ -237,7 +257,7 @@ Use it where people have opted in, such as signing in to their own account or ch
 
 ## Limitations
 
-- **No liveness detection.** A clear photo of an enrolled person can match. Pair it with a liveness check for access control or payments.
+- **No built-in liveness detection.** A clear photo of an enrolled person can match. [Plug in a liveness check](#adding-a-liveness-check) for access control or payments.
 - **One process per database.** The in-memory index isn't shared between processes, so scale vertically or shard by collection.
 - **Benchmark accuracy isn't field accuracy.** LFW results come from well-lit, mostly frontal photos. Test with photos from your own cameras and users, across ages and skin tones, before going live.
 - **Still images only.** For video, sample frames in your backend and send them as images.
@@ -270,7 +290,7 @@ Search is a single in-memory matrix multiply, which takes a few milliseconds at 
 
 ### Can it be fooled by a photo of someone?
 
-Yes. It doesn't include liveness detection. Add an anti-spoofing step before it if security matters.
+Yes, on its own. It doesn't ship a liveness model, but you can [plug one in](#adding-a-liveness-check) with `FACE_LIVENESS_HOOK`. Do that if security matters.
 
 ### How do I add face recognition to a Node.js app?
 
@@ -330,7 +350,7 @@ Docker images use the same versions as tags: `:1.2.0`, `:1.2`, `:1`, and `:lates
 
 ## Contributing
 
-Contributions are welcome: bug reports, docs, tests and features. Ideas on the list include optional API-key authentication, a pluggable liveness check and a Python client package. Please read the [contributing guide](https://github.com/Mihir7027/.github/blob/main/CONTRIBUTING.md) and open an issue before starting large changes.
+Contributions are welcome: bug reports, docs, tests and features. Ideas on the list include optional API-key authentication, a built-in liveness check and a Python client package. Please read the [contributing guide](https://github.com/Mihir7027/.github/blob/main/CONTRIBUTING.md) and open an issue before starting large changes.
 
 ## Citing
 
