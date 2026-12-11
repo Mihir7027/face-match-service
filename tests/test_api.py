@@ -31,6 +31,14 @@ def identify(client, name, **extra):
     return client.post("/identify", files=photo(name), data=extra)
 
 
+def verify(client, name1, name2):
+    files = {
+        "image1": (name1, (FIXTURES / name1).read_bytes(), "image/jpeg"),
+        "image2": (name2, (FIXTURES / name2).read_bytes(), "image/jpeg"),
+    }
+    return client.post("/verify", files=files)
+
+
 def test_health_reports_the_running_version(client):
     body = client.get("/health").json()
     assert body["status"] == "ok"
@@ -192,3 +200,67 @@ def test_match_list_is_capped(client, monkeypatch):
     body = identify(client, "obama2.jpg").json()
 
     assert [m["userId"] for m in body["matches"]] == ["dup_b"]
+
+
+def test_verify_matches_the_same_person_without_storing_anything(client):
+    res = verify(client, "obama.jpg", "obama2.jpg")
+
+    assert res.status_code == 200
+    body = res.json()
+    assert body["matched"] is True
+    assert config.MATCH_THRESHOLD <= body["score"] <= 1.0
+    assert body["threshold"] == config.MATCH_THRESHOLD
+    # /verify is a pure comparison: no user or face is written.
+    assert client.get("/health").json()["collections"] == {}
+
+
+def test_verify_says_different_people_do_not_match(client):
+    body = verify(client, "obama.jpg", "biden.jpg").json()
+
+    assert body["matched"] is False
+    assert body["score"] < config.MATCH_THRESHOLD
+
+
+def test_verify_names_the_image_without_a_face(client):
+    ok, blank = cv2.imencode(".jpg", np.full((480, 640, 3), 128, np.uint8))
+    assert ok
+    other = (FIXTURES / "obama.jpg").read_bytes()
+
+    res = client.post("/verify", files={
+        "image1": ("blank.jpg", blank.tobytes(), "image/jpeg"),
+        "image2": ("obama.jpg", other, "image/jpeg"),
+    })
+    assert res.status_code == 422
+    assert res.json()["error"] == "NO_FACE"
+    assert "image1" in res.json()["message"]
+
+    res = client.post("/verify", files={
+        "image1": ("obama.jpg", other, "image/jpeg"),
+        "image2": ("blank.jpg", blank.tobytes(), "image/jpeg"),
+    })
+    assert res.status_code == 422
+    assert res.json()["error"] == "NO_FACE"
+    assert "image2" in res.json()["message"]
+
+
+def test_verify_names_the_image_with_two_people(client):
+    res = verify(client, "obama.jpg", "two_people.jpg")
+    assert res.status_code == 422
+    assert res.json()["error"] == "MULTIPLE_FACES"
+    assert "image2" in res.json()["message"]
+
+    res = verify(client, "two_people.jpg", "obama.jpg")
+    assert res.status_code == 422
+    assert res.json()["error"] == "MULTIPLE_FACES"
+    assert "image1" in res.json()["message"]
+
+
+def test_verify_rejects_an_unreadable_image(client):
+    files = {
+        "image1": ("x.jpg", b"this is not an image", "image/jpeg"),
+        "image2": ("obama.jpg", (FIXTURES / "obama.jpg").read_bytes(), "image/jpeg"),
+    }
+
+    res = client.post("/verify", files=files)
+    assert res.status_code == 400
+    assert res.json()["error"] == "INVALID_IMAGE"
