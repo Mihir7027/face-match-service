@@ -1,4 +1,4 @@
-// faceClient.js - talks to the Face Match Service. Needs Node 18 or newer.
+﻿// faceClient.js - talks to the Face Match Service. Needs Node 18 or newer.
 const FACE_URL = process.env.FACE_URL || 'http://127.0.0.1:8000';
 const TIMEOUT_MS = 10000;
 
@@ -11,12 +11,18 @@ class FaceServiceError extends Error {
   }
 }
 
+function authHeaders() {
+  const key = process.env.FACE_API_KEY;
+  return key ? { 'X-API-Key': key } : {};
+}
+
 async function request(method, path, form) {
   let res;
   try {
     res = await fetch(FACE_URL + path, {
       method,
       body: form,
+      headers: authHeaders(),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
   } catch (err) {

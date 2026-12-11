@@ -176,6 +176,8 @@ if (result.userId === 'NOT_FOUND') {
 }
 ```
 
+If `FACE_API_KEY` is set, export the same key as `FACE_API_KEY` in the Node app's environment and the client will send it as `X-API-Key` automatically.
+
 For a full walkthrough (enrolment, selfie sign-in and the browser code), read [Add face login to a Node.js app without a cloud API](https://dev.to/parmar_mihir/add-face-login-to-a-nodejs-app-without-a-cloud-api-5946) on DEV.
 
 **Python:**
@@ -209,6 +211,7 @@ Set these in `.env` and restart the service.
 | `FACE_MAX_IMAGE_SIDE` | `1280` | Images are downscaled to this before detection |
 | `FACE_DB_PATH` | `./data/faces.db` | Where embeddings are stored |
 | `FACE_MODEL_DIR` | `./models` | Where the model files live |
+| `FACE_API_KEY` | *(unset)* | Optional shared key for `/enroll`, `/identify` and `DELETE /faces/{user_id}`. When set, send `X-API-Key`. `/health` stays open |
 | `FACE_ENABLE_DEMO` | `0` | Serve the webcam test page at `/demo`. Keep `0` in production |
 | `FACE_LIVENESS_HOOK` | *(unset)* | Your liveness check, as `package.module:function`. See [Adding a liveness check](#adding-a-liveness-check) |
 
@@ -245,7 +248,8 @@ OpenCV's reference threshold for SFace cosine similarity is 0.363. This service 
 
 ## Security
 
-- **There is no authentication.** Bind the service to `127.0.0.1` and let only your backend call it. Never expose it with `--host 0.0.0.0` on a public network.
+- **Authentication is optional and off by default.** Bind the service to `127.0.0.1` and let only your backend call it. Never expose it with `--host 0.0.0.0` on a public network.
+- If the service runs on a separate host or in a shared Docker network, set `FACE_API_KEY` and send `X-API-Key: <key>` on `/enroll`, `/identify` and `DELETE /faces/{user_id}`. `GET /health` stays open so the Docker `HEALTHCHECK` keeps working.
 - Run it as a single process (for example under systemd or pm2). Setup steps are in the [integration guide](BACKEND_INTEGRATION_GUIDE.md#3-deployment).
 - To report a vulnerability privately, see the [security policy](https://github.com/Mihir7027/.github/blob/main/SECURITY.md).
 
