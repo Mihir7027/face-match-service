@@ -43,5 +43,9 @@ MODEL_DIR = Path(os.environ.get("FACE_MODEL_DIR", ROOT / "models"))
 # Serves a webcam test page at /demo. Turn off in production.
 ENABLE_DEMO = os.environ.get("FACE_ENABLE_DEMO", "0") == "1"
 
+# Optional liveness check that /identify runs before matching, written as
+# "package.module:function". See "Adding a liveness check" in the README.
+LIVENESS_HOOK = os.environ.get("FACE_LIVENESS_HOOK", "").strip() or None
+
 DETECTOR_MODEL = "face_detection_yunet_2023mar.onnx"
 RECOGNIZER_MODEL = "face_recognition_sface_2021dec.onnx"
