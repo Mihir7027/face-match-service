@@ -1,7 +1,7 @@
 # Face Match Service container image.
 # Both models are downloaded and checksum-verified at build time, so the
 # container starts without network access.
-FROM python:3.13-slim
+FROM python:3.14-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
