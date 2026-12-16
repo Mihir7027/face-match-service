@@ -23,7 +23,7 @@ Frontend ──► your backend ──► Face Match Service (127.0.0.1:8000) �
 
 | | |
 | --- | --- |
-| **What it does** | 1:N face identification: enrol, identify, delete |
+| **What it does** | 1:N face identification and 1:1 verification: enrol, identify, verify, delete |
 | **Interface** | HTTP / JSON (FastAPI), interactive docs at `/docs` |
 | **Face detector** | [YuNet](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet) (MIT licence) |
 | **Face recogniser** | [SFace](https://github.com/opencv/opencv_zoo/tree/main/models/face_recognition_sface), 128-d embeddings (Apache-2.0 licence), 99.40% on LFW in OpenCV Zoo's evaluation |
@@ -126,6 +126,7 @@ Images are sent as `multipart/form-data` (JPEG, PNG or WebP, up to 8 MB by defau
 | --- | --- | --- |
 | `POST /enroll` | `image`, `userId`, `collection`?, `replace`? | Register or replace a user's face. `replace=false` adds an extra photo for better matching |
 | `POST /identify` | `image`, `collection`? | Returns the best `userId` and every match above the threshold, or `"NOT_FOUND"` with a `reason` |
+| `POST /verify` | `image1`, `image2` | Compares two photos directly and returns `matched`, `score` and `threshold`. Stores nothing; 422 when a photo has no face or several |
 | `DELETE /faces/{userId}` | query `collection`? | Forget a user completely |
 | `GET /health` | | Status, version, model, threshold and enrolled counts |
 

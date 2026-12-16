@@ -5,6 +5,7 @@ and be called only by the backend running on the same server.
 
     POST   /enroll            register or replace a user's face
     POST   /identify          find which enrolled user(s) a captured image shows
+    POST   /verify            compare the faces in two images directly
     DELETE /faces/{user_id}   forget a user
     GET    /health            status, version and counts
 """
@@ -13,6 +14,7 @@ import re
 from contextlib import asynccontextmanager
 from typing import Optional
 
+import numpy as np
 from fastapi import FastAPI, File, Form, Query, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 
@@ -72,6 +74,21 @@ def detect(data: bytes):
         return app.state.engine.faces(data)
     except ImageError:
         raise ApiError(400, "INVALID_IMAGE", "file is not a readable image (use JPEG, PNG or WebP)")
+
+
+def pick_face(faces, label: str):
+    """The face /verify compares: the largest one, as /identify does.
+
+    Small background faces are ignored; a second face of similar size makes
+    the photo ambiguous, and the error names the upload that failed.
+    """
+    if not faces:
+        raise ApiError(422, "NO_FACE", f"no face found in {label}")
+    if len(faces) > 1:
+        main_area = faces[0].width * faces[0].height
+        if faces[1].width * faces[1].height >= config.AMBIGUOUS_FACE_RATIO * main_area:
+            raise ApiError(422, "MULTIPLE_FACES", f"{len(faces)} faces found in {label}; use a photo with one person")
+    return faces[0]
 
 
 @app.get("/health")
@@ -180,6 +197,29 @@ async def identify(
         "reason": None,
         "facesDetected": len(faces),
         "matches": [{"userId": user_id, "score": round(score, 4)} for user_id, score in matches],
+    }
+
+
+@app.post("/verify")
+async def verify(
+    image1: UploadFile = File(...),
+    image2: UploadFile = File(...),
+):
+    """Compare the faces in `image1` and `image2` without touching the database.
+
+    Each photo is read the same way as /identify: the largest face is used,
+    small background faces are ignored, and a second face of similar size is
+    an error that names the photo. `score` is the cosine similarity between
+    the two embeddings, and `matched` says whether it reaches
+    FACE_MATCH_THRESHOLD.
+    """
+    face1 = pick_face(detect(await read_image(image1)), "image1")
+    face2 = pick_face(detect(await read_image(image2)), "image2")
+    score = float(np.dot(face1.embedding, face2.embedding))
+    return {
+        "matched": score >= config.MATCH_THRESHOLD,
+        "score": round(score, 4),
+        "threshold": config.MATCH_THRESHOLD,
     }
 
 

@@ -30,6 +30,8 @@ It answers one question: **which registered user is in this picture?**
   or the string `"NOT_FOUND"`.
 - If more than one registered user looks like the person in the photo, it returns **all of
   them**, best match first, so a person can pick the right one in the frontend.
+- It can also compare two photos directly (**verify**) and say whether they show the same
+  person, without enrolling or storing anything.
 
 Facts worth knowing before you integrate:
 
@@ -306,7 +308,8 @@ Start the backend container with `--network backend-net` as well; it then uses `
 Base URL: `http://127.0.0.1:8000`
 
 - No authentication headers.
-- Images are sent as `multipart/form-data` in a field named `image`.
+- Images are sent as `multipart/form-data` in a field named `image` (or `image1` and
+  `image2` for `/verify`).
 - Accepted formats: JPEG, PNG, WebP. Maximum 8 MB. iPhone HEIC files are **not** accepted;
   convert them to JPEG first.
 - Interactive documentation (Swagger) is served at `http://127.0.0.1:8000/docs`.
@@ -445,7 +448,43 @@ of the largest one.
 Errors (`400 INVALID_IMAGE`, `400 INVALID_COLLECTION`, `413 IMAGE_TOO_LARGE`) have the same
 shape as for `/enroll`.
 
-### 4.3 `DELETE /faces/{userId}`
+### 4.3 `POST /verify`
+
+Compares the faces in two photos directly, without enrolling either one. Use it for one-off
+checks such as "does this selfie match the photo on this ID card?". Nothing is written to
+the database.
+
+| Form field | Required | Description |
+|---|---|---|
+| `image1` | yes | The first photo, for example the photo on the ID card |
+| `image2` | yes | The second photo, for example the selfie |
+
+```bash
+curl -X POST http://127.0.0.1:8000/verify -F image1=@id.jpg -F image2=@selfie.jpg
+```
+
+```json
+{ "matched": true, "score": 0.7438, "threshold": 0.4 }
+```
+
+| Field | Description |
+|---|---|
+| `matched` | `true` when `score` reaches the threshold |
+| `score` | Cosine similarity between the two face embeddings, on the same scale as the scores `/identify` returns. Decide with `matched` rather than comparing the raw number yourself |
+| `threshold` | The value of `FACE_MATCH_THRESHOLD` in force, the same setting `/identify` uses |
+
+Each photo is read the same way as `/identify`: the largest face is used, small background
+faces are ignored, and a second face of similar size makes the photo ambiguous. The error
+message names the upload that failed (`image1` or `image2`).
+
+| Status | `error` | Meaning |
+|---|---|---|
+| 422 | `NO_FACE` | No face in one photo; `message` names it |
+| 422 | `MULTIPLE_FACES` | Two faces of similar size in one photo; `message` names it |
+| 400 | `INVALID_IMAGE` | Not a readable JPEG, PNG or WebP |
+| 413 | `IMAGE_TOO_LARGE` | Over 8 MB |
+
+### 4.4 `DELETE /faces/{userId}`
 
 Removes every stored face of a user.
 
@@ -460,7 +499,7 @@ curl -X DELETE "http://127.0.0.1:8000/faces/user_101?collection=app_b"
 
 `removed` is `0` when the user had no faces. That is still a `200`, so the call is safe to repeat.
 
-### 4.4 `GET /health`
+### 4.5 `GET /health`
 
 ```json
 {
